@@ -1,0 +1,7 @@
+/target
+/output
+master_foley.wav
+*.wav
+!examples/*.json
+models/
+data.db

@@ -1,0 +1,36 @@
+[package]
+name = "sonic3d"
+version = "0.1.0"
+edition = "2021"
+description = "3D Physics + Spatial Audio + Dual-Mode AI Foley engine for Blender 3D animation"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "sonic3d"
+path = "src/main.rs"
+
+[dependencies]
+# Hardware profiling
+sysinfo = "0.32"
+wgpu = "=0.19.4"
+
+# Spatial audio DSP (pure Rust)
+hound = "3"
+rubato = "0.16"
+
+# Web / TUI control panel + cloud APIs
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["macros"] }
+tower-http = { version = "0.6", features = ["fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+rust-embed = "8"
+
+# Serialization / errors / logging
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+opt-level = 2

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Unit tests
+        run: cargo test --locked
+      - name: Smoke test (end-to-end)
+        shell: bash
+        run: ./smoke-test.sh
+      - name: UI style rules (no gradients, no emoji in the panel)
+        shell: bash
+        run: |
+          ! grep -qi "linear-gradient\|radial-gradient" static/index.html
+          python3 -c "
+          import re
+          html = open('static/index.html', encoding='utf-8').read()
+          assert not re.search(r'[\U0001F300-\U0001FAFF\u2600-\u27BF]', html), 'emoji found in panel'
+          assert '#09090B' in html and '#27272A' in html, 'studio palette missing'
+          "

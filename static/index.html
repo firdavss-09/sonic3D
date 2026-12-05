@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sonic3d — Audio Studio</title>
+<style>
+  :root {
+    --bg: #09090b; --surface: #111113; --surface2: #18181b;
+    --border: #27272a; --text: #fafafa; --muted: #a1a1aa;
+    --accent: #2563eb; --accent-text: #ffffff; --ok: #22c55e; --warn: #eab308;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.5; }
+  .num, td.num, input, select { font-variant-numeric: tabular-nums; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+  header { border-bottom: 1px solid var(--border); padding: 18px 24px; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
+  header h1 span { color: var(--muted); font-weight: 400; }
+  header .tier { margin-left: auto; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 16px 18px; }
+  section.full { grid-column: 1 / -1; }
+  h2 { margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  section > p.sub { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .badge { display: inline-block; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }
+  .badge.pro { border-color: var(--ok); color: var(--ok); }
+  .badge.light { border-color: var(--warn); color: var(--warn); }
+  .badge.unsupported { border-color: #ef4444; color: #ef4444; }
+  .badge.open { border-color: var(--ok); color: var(--ok); }
+  .badge.locked { border-color: #52525b; color: var(--muted); }
+  .locked-reason { color: var(--muted); font-size: 12px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; padding: 8px 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font: inherit; }
+  input:focus, select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 120px; }
+  .row > button { flex: 0 0 auto; }
+  button { padding: 8px 16px; background: var(--accent); color: var(--accent-text); border: 0; border-radius: 4px; font: inherit; cursor: pointer; margin-top: 12px; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  pre { background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; padding: 10px 12px; overflow: auto; font-size: 12px; white-space: pre-wrap; margin: 12px 0 0; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .status b { color: var(--text); font-weight: 600; }
+  canvas { width: 100%; height: 120px; display: block; background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; margin-top: 12px; }
+  audio { width: 100%; margin-top: 12px; }
+  .event { display: grid; grid-template-columns: 64px 64px 1fr 90px 90px 110px; gap: 8px; padding: 7px 4px; border-bottom: 1px solid var(--border); font-size: 13px; align-items: center; }
+  .event.head { color: var(--muted); font-size: 12px; }
+  .event:last-child { border-bottom: 0; }
+  .chip { display: inline-block; padding: 0 7px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } .event { grid-template-columns: 48px 48px 1fr 80px; } .event .hide-m { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>sonic3d <span>/ Audio Studio</span></h1>
+  <span class="tier" id="tier-badge"></span>
+</header>
+<main>
+  <section>
+    <h2>Hardware Diagnostics</h2>
+    <p class="sub">Live profile of this machine. The tier decides which local models unlock.</p>
+    <table id="diag"><tbody></tbody></table>
+    <div class="row"><button class="secondary" onclick="loadProfile()">Refresh</button></div>
+  </section>
+
+  <section>
+    <h2>Local Models</h2>
+    <p class="sub">Locked models show the exact hardware they require.</p>
+    <table id="models"><thead><tr><th>Model</th><th>HF repo</th><th>Status</th></tr></thead><tbody></tbody></table>
+    <label>Download a model from Hugging Face</label>
+    <div class="row">
+      <select id="download-model"></select>
+      <button onclick="downloadModel()">Download</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Generate — Sound Effect</h2>
+    <p class="sub">Procedural DSP works on any device, no key, no download. Offline AI needs a downloaded model and a sufficient tier.</p>
+    <label>Prompt</label>
+    <input id="prompt" value="heavy metal door slams shut in a stone hall">
+    <div class="row">
+      <div><label>Backend</label>
+        <select id="backend">
+          <option value="procedural">Procedural — Rust DSP (always available)</option>
+          <option value="offline">Offline — Hugging Face</option>
+          <option value="elevenlabs">Cloud — ElevenLabs</option>
+          <option value="fal">Cloud — fal.ai</option>
+        </select>
+      </div>
+      <div><label>Model (offline)</label><select id="model"></select></div>
+      <div><label>Duration (s)</label><input id="duration" type="number" value="5" min="1" max="30"></div>
+    </div>
+    <button onclick="generate()">Generate</button>
+    <div class="status" id="gen-status"></div>
+    <audio id="gen-player" controls style="display:none"></audio>
+  </section>
+
+  <section>
+    <h2>Procedural Synth</h2>
+    <p class="sub">Damped-resonance impact and footstep synthesis. Deterministic: the same request always renders the same WAV.</p>
+    <div class="row">
+      <div><label>Material</label>
+        <select id="synth-material"><option>metal</option><option selected>wood</option><option>glass</option><option>stone</option></select>
+      </div>
+      <div><label>Kind</label><select id="synth-kind"><option value="impact">Impact</option><option value="footstep">Footstep</option></select></div>
+      <div><label>Velocity (m/s)</label><input id="synth-velocity" type="number" value="3" min="0.5" max="12" step="0.5"></div>
+      <div><label>Duration (s)</label><input id="synth-duration" type="number" value="1" min="0.3" max="5" step="0.1"></div>
+    </div>
+    <button onclick="synth()">Synthesize</button>
+    <div class="status" id="synth-status"></div>
+    <audio id="synth-player" controls style="display:none"></audio>
+  </section>
+
+  <section class="full">
+    <h2>Event Timeline</h2>
+    <p class="sub">Load the demo scene (or point at your own scene_events.json), then Generate &amp; Spatial Mix. Events without audio are synthesized procedurally when that option is on.</p>
+    <div class="row">
+      <div style="flex:2"><label>scene_events.json path (server-side)</label><input id="scene-path" value="examples/scene_events.json"></div>
+      <div><label>Audio folder</label><input id="audio-dir" value="output/scene-audio"></div>
+      <div><label>Output master</label><input id="mix-out" value="output/master_foley.wav"></div>
+    </div>
+    <div class="row">
+      <button class="secondary" onclick="loadScene()">Load demo scene</button>
+      <button onclick="mixScene()">Generate &amp; Spatial Mix</button>
+      <label style="flex:0 0 auto; margin:12px 0 0"><input type="checkbox" id="synth-missing" checked style="width:auto"> Synthesize missing Foley (procedural)</label>
+    </div>
+    <div id="timeline" style="margin-top:12px">
+      <div class="event head"><span>Frame</span><span>Time</span><span>Object / event</span><span>Material</span><span class="hide-m">Distance</span><span class="hide-m">Audio</span></div>
+    </div>
+    <canvas id="waveform" width="1000" height="120"></canvas>
+    <audio id="master-player" controls style="display:none"></audio>
+    <div class="status" id="mix-status"></div>
+  </section>
+
+  <section>
+    <h2>Local AI Runtime</h2>
+    <p class="sub">Isolated venv at ~/.sonic3d/venv. Never touches system Python. CPU by default; CUDA needs an NVIDIA GPU.</p>
+    <div class="row">
+      <label style="flex:0 0 auto; margin:12px 0 0"><input type="checkbox" id="with-cuda" style="width:auto"> CUDA 12.8 wheels</label>
+      <label style="flex:0 0 auto; margin:12px 0 0"><input type="checkbox" id="with-moss" style="width:auto"> Include MOSS-SoundEffect</label>
+    </div>
+    <button onclick="installRuntime(false)">Install Local AI Runtime</button>
+    <button class="secondary" onclick="installRuntime(true)">Dry run (show plan)</button>
+    <div class="status" id="setup-status">Not checked yet.</div>
+    <pre id="setup-detail" style="display:none"></pre>
+  </section>
+
+  <section>
+    <h2>Settings — Cloud API Keys</h2>
+    <p class="sub">Stored locally (0600), never shown in full. Leave a field empty to keep the saved key.</p>
+    <label>ElevenLabs API key</label>
+    <input id="key-elevenlabs" type="password" placeholder="sk-…">
+    <label>fal.ai API key</label>
+    <input id="key-fal" type="password" placeholder="key-…">
+    <label>Hugging Face token (gated models)</label>
+    <input id="key-hf" type="password" placeholder="hf_…">
+    <button onclick="saveConfig()">Save settings</button>
+    <div class="status" id="config-status"></div>
+    <pre id="config-view"></pre>
+  </section>
+
+  <section class="full">
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script>
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || ('HTTP ' + r.status));
+  return body;
+}
+function log(msg) { document.getElementById('log').textContent += msg + '\n'; }
+function fmtGB(bytes) { return (bytes / 1073741824).toFixed(1) + ' GB'; }
+
+async function loadProfile() {
+  const p = await api('/api/profile');
+  const tierClass = p.tier.toLowerCase();
+  document.getElementById('tier-badge').innerHTML = 'Tier <span class="badge ' + tierClass + '">' + p.tier + '</span>';
+  const vram = p.gpu && p.gpu.vram_bytes != null ? fmtGB(p.gpu.vram_bytes) + ' (' + (p.gpu.vram_source || '') + ')' : 'unknown';
+  const rows = [
+    ['RAM total', fmtGB(p.total_ram_bytes)], ['RAM available', fmtGB(p.available_ram_bytes)],
+    ['CPU', p.cpu_brand], ['CPU cores', p.cpu_cores_logical + ' logical / ' + (p.cpu_cores_physical ?? '?') + ' physical'],
+    ['GPU', p.gpu ? p.gpu.name : 'none detected'],
+    ['GPU backend', p.gpu ? p.gpu.backend + ' / ' + p.gpu.device_type : '—'],
+    ['VRAM', vram], ['Apple Silicon', p.is_apple_silicon ? 'yes' : 'no'],
+    ['Tier', p.tier + ' — ' + (p.tier === 'Unsupported' ? 'Cloud API only' : p.tier === 'Light' ? 'small model only' : 'all local models')],
+  ];
+  document.querySelector('#diag tbody').innerHTML = rows.map(r => '<tr><td>' + r[0] + '</td><td class="num">' + r[1] + '</td></tr>').join('');
+}
+
+async function loadModels() {
+  const data = await api('/api/models');
+  const tbody = document.querySelector('#models tbody');
+  tbody.innerHTML = '';
+  const dl = document.getElementById('download-model');
+  const modelSel = document.getElementById('model');
+  dl.innerHTML = ''; modelSel.innerHTML = '';
+  for (const m of data.models) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + m.display_name + '<br><span class="locked-reason">' + (m.downloaded ? 'downloaded' : 'not downloaded') + '</span></td>' +
+      '<td class="mono">' + m.hf_repo + '</td>' +
+      '<td>' + (m.allowed ? '<span class="badge open">open</span>' : '<span class="badge locked">locked</span><br><span class="locked-reason">' + (m.blocked_reason || '') + '</span>') + '</td>';
+    tbody.appendChild(tr);
+    const o1 = document.createElement('option'); o1.value = m.id; o1.textContent = m.display_name; dl.appendChild(o1);
+    const o2 = document.createElement('option'); o2.value = m.id; o2.textContent = m.display_name; modelSel.appendChild(o2);
+  }
+}
+
+async function loadConfig() {
+  const c = await api('/api/config');
+  document.getElementById('config-view').textContent = JSON.stringify(c, null, 2);
+}
+
+async function downloadModel() {
+  const id = document.getElementById('download-model').value;
+  log('Downloading ' + id + ' from Hugging Face… (large models take a while)');
+  try { const r = await api('/api/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model_id: id }) }); log('Downloaded: ' + JSON.stringify(r)); loadModels(); }
+  catch (e) { log('Download failed: ' + e.message); }
+}
+
+function showPlayer(elId, file) {
+  const el = document.getElementById(elId);
+  el.src = '/api/audio/' + encodeURIComponent(file);
+  el.style.display = '';
+}
+
+async function generate() {
+  const body = { prompt: document.getElementById('prompt').value, backend: document.getElementById('backend').value, model_id: document.getElementById('model').value, duration_seconds: parseFloat(document.getElementById('duration').value || '5'), output_path: 'output/foley-' + Date.now() + '.wav' };
+  document.getElementById('gen-status').innerHTML = 'Generating…';
+  try {
+    const r = await api('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const file = r.output_path.split('/').pop();
+    document.getElementById('gen-status').innerHTML = 'Saved: <b>' + r.output_path + '</b>';
+    if (file.endsWith('.wav')) showPlayer('gen-player', file);
+    log('Generated: ' + r.output_path);
+  } catch (e) { document.getElementById('gen-status').innerHTML = 'Failed: ' + e.message; log('Generate failed: ' + e.message); }
+}
+
+async function synth() {
+  const body = { material: document.getElementById('synth-material').value, kind: document.getElementById('synth-kind').value, impact_velocity: parseFloat(document.getElementById('synth-velocity').value || '3'), duration_seconds: parseFloat(document.getElementById('synth-duration').value || '1') };
+  document.getElementById('synth-status').innerHTML = 'Synthesizing…';
+  try {
+    const r = await api('/api/synth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const file = r.output_path.split('/').pop();
+    document.getElementById('synth-status').innerHTML = 'Saved: <b>' + r.output_path + '</b> — peak <span class="num">' + r.peak.toFixed(2) + '</span>, RMS <span class="num">' + r.rms.toFixed(2) + '</span>';
+    showPlayer('synth-player', file);
+    log('Synthesized: ' + r.output_path);
+  } catch (e) { document.getElementById('synth-status').innerHTML = 'Failed: ' + e.message; }
+}
+
+let currentScene = null;
+async function loadScene() {
+  try {
+    currentScene = await api('/api/scene');
+    renderTimeline(currentScene);
+    log('Demo scene loaded: ' + currentScene.events.length + ' events, ' + currentScene.scene);
+  } catch (e) { log('Load scene failed: ' + e.message); }
+}
+
+function renderTimeline(scene) {
+  const el = document.getElementById('timeline');
+  let html = '<div class="event head"><span>Frame</span><span>Time</span><span>Object / event</span><span>Material</span><span class="hide-m">Distance</span><span class="hide-m">Audio</span></div>';
+  for (const ev of scene.events) {
+    html += '<div class="event"><span class="num">' + ev.frame + '</span><span class="num">' + ev.time_seconds.toFixed(2) + 's</span>' +
+      '<span><b>' + ev.object + '</b> — ' + ev.event_type + '</span>' +
+      '<span><span class="chip">' + ev.material + '</span></span>' +
+      '<span class="num hide-m">' + ev.distance_to_camera.toFixed(2) + ' m</span>' +
+      '<span class="hide-m">' + (ev.audio_file ? ev.audio_file : '<span class="locked-reason">missing — will synthesize</span>') + '</span></div>';
+  }
+  el.innerHTML = html;
+}
+
+async function drawWaveform(url) {
+  const canvas = document.getElementById('waveform');
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#18181b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  try {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await audioCtx.decodeAudioData(buf);
+    const data = decoded.getChannelData(0);
+    const step = Math.max(1, Math.floor(data.length / canvas.width));
+    ctx.fillStyle = '#2563eb';
+    for (let x = 0; x < canvas.width; x++) {
+      let peak = 0;
+      for (let i = 0; i < step; i += 4) { const v = Math.abs(data[x * step + i] || 0); if (v > peak) peak = v; }
+      const h = Math.max(1, peak * canvas.height);
+      ctx.fillRect(x, (canvas.height - h) / 2, 1, h);
+    }
+  } catch (e) { log('Waveform draw failed: ' + e.message); }
+}
+
+async function mixScene() {
+  const body = { scene_events_path: document.getElementById('scene-path').value, audio_dir: document.getElementById('audio-dir').value, output_path: document.getElementById('mix-out').value, sample_rate: 48000, synthesize_missing: document.getElementById('synth-missing').checked };
+  document.getElementById('mix-status').innerHTML = 'Mixing…';
+  try {
+    const r = await api('/api/mix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const file = r.report.output_path.split('/').pop();
+    document.getElementById('mix-status').innerHTML = 'Mixed: <b>' + r.report.output_path + '</b> — <span class="num">' + r.report.track_count + '</span> tracks, <span class="num">' + r.report.duration_seconds.toFixed(2) + ' s</span>, peak <span class="num">' + r.report.peak.toFixed(2) + '</span>' + (r.synthesized && r.synthesized.length ? ', synthesized: ' + r.synthesized.join(', ') : '');
+    showPlayer('master-player', file);
+    await drawWaveform('/api/audio/' + encodeURIComponent(file));
+    log('Mix: ' + JSON.stringify(r.report));
+    if (r.missing_audio && r.missing_audio.length) log('Missing audio: ' + r.missing_audio.join('; '));
+  } catch (e) { document.getElementById('mix-status').innerHTML = 'Failed: ' + e.message; log('Mix failed: ' + e.message); }
+}
+
+let setupTimer = null;
+async function installRuntime(dryRun) {
+  const body = { with_cuda: document.getElementById('with-cuda').checked, with_moss: document.getElementById('with-moss').checked, dry_run: dryRun };
+  document.getElementById('setup-status').innerHTML = dryRun ? 'Planning…' : 'Starting install… (this downloads gigabytes; the server keeps working)';
+  try {
+    const r = await api('/api/setup-local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (dryRun) {
+      document.getElementById('setup-detail').style.display = '';
+      document.getElementById('setup-detail').textContent = r.plan.steps.join('\n');
+      document.getElementById('setup-status').innerHTML = 'Dry run — nothing installed. Venv: <b>' + r.plan.venv_dir + '</b>';
+      return;
+    }
+    if (r.started) {
+      document.getElementById('setup-status').innerHTML = 'Installing… polling status.';
+      if (setupTimer) clearInterval(setupTimer);
+      setupTimer = setInterval(pollSetupStatus, 3000);
+    } else {
+      document.getElementById('setup-status').innerHTML = 'Setup already running.';
+    }
+  } catch (e) { document.getElementById('setup-status').innerHTML = 'Failed: ' + e.message; }
+}
+
+async function pollSetupStatus() {
+  try {
+    const s = await api('/api/setup-local/status');
+    document.getElementById('setup-status').innerHTML = 'State: <b>' + s.state + '</b> — step: ' + (s.step || '—') + (s.detail ? '<br>' + s.detail : '') + (s.packages && s.packages.length ? '<br>Packages: ' + s.packages.join(', ') : '');
+    if (s.state === 'ok' || s.state === 'error') { if (setupTimer) clearInterval(setupTimer); }
+  } catch (e) { /* keep polling */ }
+}
+
+async function saveConfig() {
+  const body = { elevenlabs_api_key: document.getElementById('key-elevenlabs').value, fal_api_key: document.getElementById('key-fal').value, hf_token: document.getElementById('key-hf').value };
+  try { await api('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); document.getElementById('config-status').textContent = 'Saved.'; loadConfig(); }
+  catch (e) { document.getElementById('config-status').textContent = 'Failed: ' + e.message; }
+}
+
+loadProfile(); loadModels(); loadConfig(); loadScene(); pollSetupStatus();
+</script>
+</body>
+</html>

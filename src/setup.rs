@@ -262,8 +262,10 @@ mod tests {
 
     #[test]
     fn venv_paths_are_under_sonic3d_dir() {
-        assert!(venv_dir().to_string_lossy().contains(".sonic3d/venv"));
-        assert!(status_path().to_string_lossy().contains(".sonic3d/setup-status.json"));
+        // Windows paths use `\` — normalise separators before matching.
+        let norm = |p: PathBuf| p.to_string_lossy().replace('\\', "/");
+        assert!(norm(venv_dir()).contains(".sonic3d/venv"));
+        assert!(norm(status_path()).contains(".sonic3d/setup-status.json"));
     }
 
     #[test]

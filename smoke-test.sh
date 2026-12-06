@@ -40,6 +40,25 @@ check_not_contains() { # check_not_contains <name> <needle> <file>
   fi
 }
 
+yaml_ok() { # yaml_ok <file> <expected-name> — strict PyYAML parse when
+  # available; macOS/Windows runners ship python3 without PyYAML, so fall
+  # back to a structural check (no tabs, top-level name + jobs present).
+  # (GitHub itself rejects invalid workflow YAML before any job runs.)
+  python3 - "$1" "$2" <<'PYEOF'
+import sys
+path, want = sys.argv[1], sys.argv[2]
+try:
+    import yaml
+    d = yaml.safe_load(open(path))
+    assert d['name'] == want and 'jobs' in d
+except ImportError:
+    text = open(path).read()
+    assert '\t' not in text, 'tabs in YAML'
+    assert 'name: ' + want in text, 'name missing'
+    assert '\njobs:' in text, 'jobs missing'
+PYEOF
+}
+
 wav_ok() { # wav_ok <path> <min_seconds> <max_seconds> — stereo or mono, 48kHz
   python3 -c "
 import wave, sys
@@ -245,16 +264,8 @@ check_out_contains "UI has canvas waveform" "waveform" grep -F "waveform" "$ROOT
 check_out_contains "README has Mermaid diagram" '```mermaid' grep -F '```mermaid' "$ROOT/README.md"
 check_out_contains "README links firdavss-09/sonic3d" "firdavss-09/sonic3d" grep -F "firdavss-09/sonic3d" "$ROOT/README.md"
 check_out_contains "README documents procedural synth" "Procedural Foley Synthesizer" grep -F "Procedural Foley Synthesizer" "$ROOT/README.md"
-check "CI workflow is valid YAML" python3 -c "
-import yaml
-d = yaml.safe_load(open('$ROOT/.github/workflows/ci.yml'))
-assert d['name'] == 'CI' and 'jobs' in d
-"
-check "Release workflow is valid YAML" python3 -c "
-import yaml
-d = yaml.safe_load(open('$ROOT/.github/workflows/release.yml'))
-assert d['name'] == 'Release' and 'jobs' in d
-"
+check "CI workflow is valid YAML" yaml_ok "$ROOT/.github/workflows/ci.yml" CI
+check "Release workflow is valid YAML" yaml_ok "$ROOT/.github/workflows/release.yml" Release
 check_out_contains "CI workflow runs smoke test" "smoke-test.sh" grep -F "smoke-test.sh" "$ROOT/.github/workflows/ci.yml"
 check_out_contains "Release workflow triggers on tags" 'v*' grep -F "v*" "$ROOT/.github/workflows/release.yml"
 

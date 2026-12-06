@@ -9,6 +9,18 @@ FAIL=0
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 TMP="$(mktemp -d /tmp/sonic3d-smoke-XXXXXX)"
 BIN="$ROOT/target/release/sonic3d"
+# Windows (Git Bash): native programs (sonic3d.exe, python3) and JSON
+# payloads cannot use MSYS paths (/d/..., /tmp/...). MSYS converts paths
+# only in standalone arguments — not inside `python3 -c` scripts or JSON
+# bodies. Convert to mixed Windows paths (D:/...) — forward slashes work
+# in Win32 APIs and are JSON-safe.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    ROOT="$(cygpath -m "$ROOT")"
+    TMP="$(cygpath -m "$TMP")"
+    BIN="$ROOT/target/release/sonic3d"
+    ;;
+esac
 trap 'rm -rf "$TMP"; [ -n "${SERVER_PID:-}" ] && kill "$SERVER_PID" 2>/dev/null; true' EXIT
 
 check() { # check <name> <command...>

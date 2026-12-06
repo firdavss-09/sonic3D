@@ -15,7 +15,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      # Manual clone: actions/checkout@v4 inits a SHA-1 repo and cannot
+      # fetch SHA-256 refs (this repo is SHA-256). Plain clone auto-detects it.
+      - name: Checkout
+        shell: bash
+        run: |
+          git clone https://github.com/${{ github.repository }}.git .
+          git checkout ${{ github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Unit tests

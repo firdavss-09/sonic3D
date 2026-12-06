@@ -29,7 +29,13 @@ jobs:
             target: x86_64-pc-windows-msvc
             asset: sonic3d-windows-x86_64.zip
     steps:
-      - uses: actions/checkout@v4
+      # Manual clone: actions/checkout@v4 inits a SHA-1 repo and cannot
+      # fetch SHA-256 refs (this repo is SHA-256). Plain clone auto-detects it.
+      - name: Checkout
+        shell: bash
+        run: |
+          git clone https://github.com/${{ github.repository }}.git .
+          git checkout ${{ github.sha }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}

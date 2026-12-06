@@ -62,3 +62,7 @@ cargo test
 - **`PPID` is a readonly bash variable** — never use it as a PID
   variable in `smoke-test.sh` (see meta-erp AGENTS.md for the story).
 - **Axum 0.8 routes use `{param}`, not `:param`.**
+- **GitHub repo is SHA-256** — `actions/checkout@v4` inits a SHA-1 repo
+  and cannot fetch SHA-256 refs (`couldn't find remote ref` — CI failed
+  on the first push for exactly this reason). Workflows must use a manual
+  `git clone` + `git checkout ${{ github.sha }}` instead.**
